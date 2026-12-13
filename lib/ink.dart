@@ -8,6 +8,13 @@ import 'package:flutter/material.dart';
 
 import 'store.dart';
 
+/// The ready-made ink colours (you can change, reorder and add to them).
+const List<int> defaultPalette = [
+  0xFF2B2B2B, 0xFF6E6E6E, 0xFFB5B5B5, 0xFFFFFFFF, 0xFF1E88E5, 0xFF43A047,
+  0xFFFDD835, 0xFFE53935, 0xFFAD1457, 0xFF5E35B1, 0xFF4FC3F7, 0xFFF8BBD0,
+  0xFFEF8F00, 0xFFEC407A, 0xFF1565C0, 0xFF00897B, 0xFFFFB300, 0xFF00ACC1,
+];
+
 enum InkTool { scroll, pen, highlighter, eraser, lasso }
 
 enum InkStyle { ballpoint, fountain, pencil, brush }
@@ -118,7 +125,7 @@ class InkModel extends ChangeNotifier {
   bool stylusOnly = true;
   bool scribbleErase = true;
   double pressureSens = 0.47; // 0..1, how much pressure/speed changes width
-  List<int> customColors = [];
+  List<int> palette = List<int>.of(defaultPalette);
   final List<_InkAction> _redo = [];
 
   File? _file;
@@ -224,6 +231,32 @@ class InkModel extends ChangeNotifier {
   void setStylusOnly(bool v) {
     stylusOnly = v;
     _syncDrawing();
+    notifyListeners();
+  }
+
+  void reorderPalette(int from, int to) {
+    if (from < 0 || from >= palette.length) return;
+    final c = palette.removeAt(from);
+    palette.insert(to.clamp(0, palette.length).toInt(), c);
+    notifyListeners();
+  }
+
+  void setPaletteColor(int i, int c) {
+    if (i < 0 || i >= palette.length) return;
+    final old = palette[i];
+    palette[i] = c;
+    if (color == old) color = c;
+    notifyListeners();
+  }
+
+  void addPaletteColor(int c) {
+    if (!palette.contains(c)) palette.add(c);
+    color = c;
+  }
+
+  void removePaletteAt(int i) {
+    if (palette.length <= 1 || i < 0 || i >= palette.length) return;
+    palette.removeAt(i);
     notifyListeners();
   }
 

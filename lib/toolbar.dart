@@ -4,12 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'ink.dart';
 
-const List<int> inkPalette = [
-  0xFF2B2B2B, 0xFF6E6E6E, 0xFFB5B5B5, 0xFFFFFFFF, 0xFF1E88E5, 0xFF43A047,
-  0xFFFDD835, 0xFFE53935, 0xFFAD1457, 0xFF5E35B1, 0xFF4FC3F7, 0xFFF8BBD0,
-  0xFFEF8F00, 0xFFEC407A, 0xFF1565C0, 0xFF00897B, 0xFFFFB300, 0xFF00ACC1,
-];
-
 const List<double> _penSizes = [1.5, 2.5, 3.5, 5, 7, 10];
 const List<double> _hlSizes = [10, 14, 18, 24, 32, 40];
 const List<double> _eraserSizes = [8, 12, 16, 22, 30, 40];
@@ -43,32 +37,44 @@ class InkToolRow extends StatelessWidget {
       onPressed: () {
         final again = selected;
         model.setTool(t);
-        if (again && (t == InkTool.pen || t == InkTool.highlighter || t == InkTool.eraser)) {
+        if (again &&
+            (t == InkTool.pen ||
+                t == InkTool.highlighter ||
+                t == InkTool.eraser)) {
           showPenPanel(context, model, onSettingsChanged);
         }
       },
     );
   }
 
-  Widget _dot(BuildContext context, int c) {
+  Widget _dot(BuildContext context, int i) {
+    final c = model.palette[i];
     final selected = model.color == c;
-    return GestureDetector(
-      onTap: () {
-        model.color = c;
-        onSettingsChanged?.call();
-      },
-      child: Container(
-        width: 26,
-        height: 26,
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        decoration: BoxDecoration(
-          color: Color(c),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected
-                ? Theme.of(context).colorScheme.primary
-                : Colors.grey.withAlpha(120),
-            width: selected ? 3 : 1,
+    final primary = Theme.of(context).colorScheme.primary;
+    return ReorderableDelayedDragStartListener(
+      key: ValueKey('swatch$i'),
+      index: i,
+      child: GestureDetector(
+        onTap: () {
+          if (selected) {
+            showColorPanel(context, model, i, onSettingsChanged);
+          } else {
+            model.color = c;
+            onSettingsChanged?.call();
+          }
+        },
+        child: Center(
+          child: Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: Color(c),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? primary : Colors.grey.withAlpha(120),
+                width: selected ? 3 : 1,
+              ),
+            ),
           ),
         ),
       ),
@@ -87,83 +93,98 @@ class InkToolRow extends StatelessWidget {
           color: cs.surfaceContainerHigh,
           child: SizedBox(
             height: 54,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  const SizedBox(width: 8),
-                  _tool(context, InkTool.scroll, Icons.pan_tool_alt_outlined,
-                      'Scroll / zoom'),
-                  _tool(context, InkTool.pen, Icons.edit_outlined,
-                      'Pen (tap again for pen settings)'),
-                  _tool(context, InkTool.highlighter, Icons.highlight,
-                      'Highlighter'),
-                  _tool(context, InkTool.eraser, Icons.auto_fix_normal,
-                      'Eraser'),
-                  _tool(context, InkTool.lasso, Icons.highlight_alt,
-                      'Select (draw a loop around your ink)'),
-                  if (t == InkTool.lasso && model.clipboard.isNotEmpty)
-                    IconButton(
-                      tooltip: 'Paste on this page',
-                      icon: const Icon(Icons.content_paste),
-                      onPressed: currentPage == null
-                          ? null
-                          : () => model.paste(currentPage!()),
-                    ),
-                  Container(
-                    width: 1,
-                    height: 28,
-                    margin: const EdgeInsets.symmetric(horizontal: 8),
-                    color: cs.outlineVariant,
-                  ),
-                  if (showColors) ...[
-                    for (final c in inkPalette) _dot(context, c),
-                    for (final c in model.customColors) _dot(context, c),
-                    IconButton(
-                      tooltip: 'Make your own colour',
-                      icon: const Icon(Icons.add_circle_outline),
-                      onPressed: () async {
-                        await pickCustomColor(context, model);
-                        onSettingsChanged?.call();
-                      },
-                    ),
-                    Container(
-                      width: 1,
-                      height: 28,
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                      color: cs.outlineVariant,
-                    ),
-                  ],
+            child: Row(
+              children: [
+                const SizedBox(width: 8),
+                _tool(context, InkTool.scroll, Icons.pan_tool_alt_outlined,
+                    'Scroll / zoom'),
+                _tool(context, InkTool.pen, Icons.edit_outlined,
+                    'Pen (tap again for pen settings)'),
+                _tool(context, InkTool.highlighter, Icons.highlight,
+                    'Highlighter'),
+                _tool(context, InkTool.eraser, Icons.auto_fix_normal, 'Eraser'),
+                _tool(context, InkTool.lasso, Icons.highlight_alt,
+                    'Select (draw a loop around your ink)'),
+                if (t == InkTool.lasso && model.clipboard.isNotEmpty)
                   IconButton(
-                    tooltip: 'Scribble over ink with the pen to erase it',
-                    isSelected: model.scribbleErase,
-                    icon: const Icon(Icons.gesture),
-                    style: model.scribbleErase
-                        ? IconButton.styleFrom(
-                            backgroundColor: cs.tertiary.withAlpha(50))
-                        : null,
-                    onPressed: () {
-                      model.setScribbleErase(!model.scribbleErase);
+                    tooltip: 'Paste on this page',
+                    icon: const Icon(Icons.content_paste),
+                    onPressed: currentPage == null
+                        ? null
+                        : () => model.paste(currentPage!()),
+                  ),
+                Container(
+                  width: 1,
+                  height: 28,
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  color: cs.outlineVariant,
+                ),
+                if (showColors)
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: ReorderableListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            buildDefaultDragHandles: false,
+                            itemExtent: 36,
+                            itemCount: model.palette.length,
+                            onReorder: (o, n) {
+                              if (n > o) n -= 1;
+                              model.reorderPalette(o, n);
+                              onSettingsChanged?.call();
+                            },
+                            itemBuilder: (context, i) => _dot(context, i),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Make your own colour',
+                          icon: const Icon(Icons.add_circle_outline),
+                          onPressed: () async {
+                            await pickCustomColor(context, model);
+                            onSettingsChanged?.call();
+                          },
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  const Spacer(),
+                Container(
+                  width: 1,
+                  height: 28,
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  color: cs.outlineVariant,
+                ),
+                IconButton(
+                  tooltip: 'Scribble over ink with the pen to erase it',
+                  isSelected: model.scribbleErase,
+                  icon: const Icon(Icons.gesture),
+                  style: model.scribbleErase
+                      ? IconButton.styleFrom(
+                          backgroundColor: cs.tertiary.withAlpha(50))
+                      : null,
+                  onPressed: () {
+                    model.setScribbleErase(!model.scribbleErase);
+                    onSettingsChanged?.call();
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FilterChip(
+                    avatar: const Icon(Icons.touch_app, size: 18),
+                    label: const Text('Pen only'),
+                    tooltip:
+                        'On: only the pen draws and fingers scroll/zoom. Off: fingers draw too.',
+                    selected: model.stylusOnly,
+                    onSelected: (v) {
+                      model.setStylusOnly(v);
                       onSettingsChanged?.call();
                     },
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: FilterChip(
-                      avatar: const Icon(Icons.touch_app, size: 18),
-                      label: const Text('Pen only'),
-                      tooltip:
-                          'On: only the pen draws and fingers scroll/zoom. Off: fingers draw too.',
-                      selected: model.stylusOnly,
-                      onSelected: (v) {
-                        model.setStylusOnly(v);
-                        onSettingsChanged?.call();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+              ],
             ),
           ),
         );
@@ -172,7 +193,7 @@ class InkToolRow extends StatelessWidget {
   }
 }
 
-/// Any colour: sliders, and it can be saved next to the ready colours.
+/// Adds a brand new colour to the strip (sliders).
 Future<void> pickCustomColor(BuildContext context, InkModel model) {
   int cur = model.color;
   return showDialog<void>(
@@ -182,7 +203,6 @@ Future<void> pickCustomColor(BuildContext context, InkModel model) {
         final int r = (cur >> 16) & 0xFF, g = (cur >> 8) & 0xFF, b = cur & 0xFF;
         void setRgb(int nr, int ng, int nb) {
           cur = 0xFF000000 | (nr << 16) | (ng << 8) | nb;
-          model.color = cur;
           setLocal(() {});
         }
 
@@ -219,24 +239,204 @@ Future<void> pickCustomColor(BuildContext context, InkModel model) {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Just use it'),
+              child: const Text('Cancel'),
             ),
             FilledButton(
               onPressed: () {
-                if (!model.customColors.contains(cur) &&
-                    !inkPalette.contains(cur)) {
-                  model.customColors.add(cur);
-                }
-                model.color = cur;
+                model.addPaletteColor(cur);
                 Navigator.pop(ctx);
               },
-              child: const Text('Save colour'),
+              child: const Text('Add colour'),
             ),
           ],
         );
       },
     ),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Colour panel: wheel, brightness and a before / after circle
+// ---------------------------------------------------------------------------
+
+Future<void> showColorPanel(
+    BuildContext context, InkModel model, int index, VoidCallback? onChanged) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: Colors.black26,
+    builder: (ctx) => _ColorPanel(model: model, index: index, onChanged: onChanged),
+  );
+}
+
+class _ColorPanel extends StatefulWidget {
+  const _ColorPanel({required this.model, required this.index, this.onChanged});
+  final InkModel model;
+  final int index;
+  final VoidCallback? onChanged;
+
+  @override
+  State<_ColorPanel> createState() => _ColorPanelState();
+}
+
+class _ColorPanelState extends State<_ColorPanel> {
+  late final int _before = widget.model.palette[widget.index];
+  late HSVColor _hsv = HSVColor.fromColor(Color(_before));
+  static const double _wheel = 220;
+
+  void _apply(HSVColor c) {
+    setState(() => _hsv = c);
+    widget.model.setPaletteColor(widget.index, c.toColor().toARGB32());
+    widget.onChanged?.call();
+  }
+
+  void _pick(Offset p) {
+    final d = p - const Offset(_wheel / 2, _wheel / 2);
+    final sat = (d.distance / (_wheel / 2)).clamp(0.0, 1.0).toDouble();
+    final hue = (math.atan2(d.dy, d.dx) * 180 / math.pi + 360) % 360;
+    _apply(HSVColor.fromAHSV(1, hue, sat, _hsv.value));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final after = _hsv.toColor();
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Colour',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                // before | after
+                SizedBox(
+                  width: 56,
+                  height: 56,
+                  child: ClipOval(
+                    child: Row(
+                      children: [
+                        Expanded(child: Container(color: Color(_before))),
+                        Expanded(child: Container(color: after)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text('before | after',
+                  style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
+            ),
+            const SizedBox(height: 8),
+            GestureDetector(
+              onPanStart: (d) => _pick(d.localPosition),
+              onPanUpdate: (d) => _pick(d.localPosition),
+              onTapDown: (d) => _pick(d.localPosition),
+              child: SizedBox(
+                width: _wheel,
+                height: _wheel,
+                child: CustomPaint(painter: _WheelPainter(_hsv)),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.brightness_6, size: 20),
+                Expanded(
+                  child: Slider(
+                    value: _hsv.value.clamp(0.05, 1.0).toDouble(),
+                    min: 0.05,
+                    max: 1,
+                    onChanged: (v) => _apply(_hsv.withValue(v)),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: widget.model.palette.length > 1
+                      ? () {
+                          widget.model.removePaletteAt(widget.index);
+                          widget.onChanged?.call();
+                          Navigator.pop(context);
+                        }
+                      : null,
+                  child: const Text('Remove'),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    _apply(HSVColor.fromColor(Color(_before)));
+                  },
+                  child: const Text('Reset'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Done'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WheelPainter extends CustomPainter {
+  _WheelPainter(this.hsv);
+  final HSVColor hsv;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2;
+    final rect = Rect.fromCircle(center: c, radius: r);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = SweepGradient(colors: [
+          for (int h = 0; h <= 360; h += 30)
+            HSVColor.fromAHSV(1, h.toDouble(), 1, 1).toColor(),
+        ]).createShader(rect),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Colors.white, Color(0x00FFFFFF)],
+        ).createShader(rect),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()..color = Colors.black.withAlpha(((1 - hsv.value) * 255).round()),
+    );
+    final a = hsv.hue * math.pi / 180;
+    final m = c + Offset(math.cos(a), math.sin(a)) * (hsv.saturation * r);
+    canvas.drawCircle(m, 9, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      m,
+      9,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = Colors.black87,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WheelPainter old) => old.hsv != hsv;
 }
 
 // ---------------------------------------------------------------------------

@@ -167,9 +167,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _customInt = (s['custom'] as int?) ?? 0xFFE8F5E9;
     _ink.stylusOnly = (s['stylus'] as bool?) ?? true;
     _ink.scribbleErase = (s['scribble'] as bool?) ?? true;
-    _ink.customColors = [
-      for (final c in (s['customColors'] as List? ?? const [])) (c as num).toInt()
-    ];
+    final savedPalette = (s['palette'] as List?)
+        ?.map((e) => (e as num).toInt())
+        .toList();
+    if (savedPalette != null && savedPalette.isNotEmpty) {
+      _ink.palette = savedPalette;
+    } else {
+      // older versions kept only the extra colours
+      _ink.palette = [
+        ...defaultPalette,
+        for (final c in (s['customColors'] as List? ?? const [])) (c as num).toInt()
+      ];
+    }
+    _ink.penColor = (s['penColor'] as num?)?.toInt() ?? _ink.penColor;
+    _ink.highlighterColor = (s['hlColor'] as num?)?.toInt() ?? _ink.highlighterColor;
     _ink.pressureSens = ((s['pressure'] as num?) ?? 0.47).toDouble();
     final ps = (s['penStyle'] as int?) ?? 0;
     _ink.penStyle = InkStyle.values[ps >= 0 && ps < InkStyle.values.length ? ps : 0];
@@ -197,7 +208,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       'stylus': _ink.stylusOnly,
       'scribble': _ink.scribbleErase,
       'penStyle': _ink.penStyle.index,
-      'customColors': _ink.customColors,
+      'palette': _ink.palette,
+      'penColor': _ink.penColor,
+      'hlColor': _ink.highlighterColor,
       'pressure': _ink.pressureSens,
     });
   }
@@ -476,6 +489,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final doc = _doc;
     if (doc == null) return null;
     final n = doc.pages.length;
+    final eff = _effectiveTheme(context);
+    final thumbFilter = _themes[eff].filter;
+    final thumbInvert = eff == 2;
     return Drawer(
       width: 300,
       child: SafeArea(
@@ -522,7 +538,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ReorderableDelayedDragStartListener(
                     key: ValueKey('thumb$i'),
                     index: i,
-                    child: _thumbTile(doc, i, n),
+                    child: _thumbTile(doc, i, n, thumbFilter, thumbInvert),
                   ),
                 ),
               ),
@@ -533,7 +549,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _thumbTile(PdfDocument doc, int i, int n) {
+  Widget _thumbTile(PdfDocument doc, int i, int n, ColorFilter? filter,
+      bool invert) {
     return ValueListenableBuilder<int>(
       valueListenable: _pageNo,
       builder: (context, cur, _) {
@@ -556,6 +573,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         doc: doc,
                         index: i,
                         cache: _thumbs,
+                        ink: _ink,
+                        filter: filter,
+                        invert: invert,
                       ),
                     ),
                   ),
@@ -1265,7 +1285,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       color: eff == 2
                           ? Colors.black
                           : (dark ? Colors.grey.shade900 : Colors.grey.shade300),
-                      child: ColorFiltered(
+                      child: ClipRect(
+                       child: ColorFiltered(
                         colorFilter: themes[eff].filter ??
                             const ColorFilter.mode(
                                 Colors.transparent, BlendMode.dst),
@@ -1293,6 +1314,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
+                       ),
                       ),
                     ),
                   ),
@@ -1325,10 +1347,16 @@ class _Thumb extends StatefulWidget {
     required this.doc,
     required this.index,
     required this.cache,
+    required this.ink,
+    required this.filter,
+    required this.invert,
   });
   final PdfDocument doc;
   final int index;
   final ThumbCache cache;
+  final InkModel ink;
+  final ColorFilter? filter;
+  final bool invert;
 
   @override
   State<_Thumb> createState() => _ThumbState();
@@ -1362,15 +1390,34 @@ class _ThumbState extends State<_Thumb> {
         ),
       );
     }
+    // The page picture, your writing on top, then the same page colour as
+    // the big view (sepia, night...).
+    Widget page = Stack(
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: Colors.white),
+        RawImage(image: img, fit: BoxFit.fill),
+        ListenableBuilder(
+          listenable: widget.ink,
+          builder: (_, __) => CustomPaint(
+            painter: InkPainter(
+              List<InkStroke>.of(widget.ink.strokesOf(widget.index + 1)),
+              widget.invert,
+            ),
+          ),
+        ),
+      ],
+    );
+    final f = widget.filter;
+    if (f != null) page = ColorFiltered(colorFilter: f, child: page);
     return Center(
       child: AspectRatio(
         aspectRatio: img.width / img.height,
         child: DecoratedBox(
           decoration: const BoxDecoration(
-            color: Colors.white,
             boxShadow: [BoxShadow(blurRadius: 3, color: Colors.black26)],
           ),
-          child: RawImage(image: img, fit: BoxFit.fill),
+          child: ClipRect(child: page),
         ),
       ),
     );
