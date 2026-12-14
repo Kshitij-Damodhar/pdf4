@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'main.dart' show ReaderPage, showAppThemeDialog;
+import 'backup.dart';
 import 'notebooks.dart';
 import 'shelf.dart';
 import 'store.dart';
@@ -399,6 +401,87 @@ class _HomePageState extends State<HomePage> {
     await _shelf.moveTo(e, r.isEmpty ? null : r);
   }
 
+  void _busy(String text) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(width: 20),
+              Expanded(child: Text(text)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _unbusy() {
+    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+  }
+
+  Future<void> _backup() async {
+    _busy('Packing everything into one file...');
+    List<int> bytes;
+    try {
+      bytes = await createBackup();
+    } catch (e) {
+      _unbusy();
+      _snack('Backup failed: $e');
+      return;
+    }
+    _unbusy();
+    final day = DateTime.now().toString().substring(0, 10);
+    final saved = await FilePicker.platform.saveFile(
+      dialogTitle: 'Save backup',
+      fileName: 'PDF Notes backup $day.zip',
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+      bytes: Uint8List.fromList(bytes),
+    );
+    _snack(saved == null ? 'Backup not saved.' : 'Backup saved.');
+  }
+
+  Future<void> _restore() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+    );
+    final path = result?.files.single.path;
+    if (path == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore this backup?'),
+        content: const Text(
+            'Everything in the backup is put back. Items with the same name are replaced by the backup.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Restore')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    _busy('Restoring...');
+    try {
+      final n = await restoreBackup(await File(path).readAsBytes());
+      _unbusy();
+      await _reload();
+      _snack('Restored $n files.');
+    } catch (e) {
+      _unbusy();
+      _snack('Restore failed: $e');
+    }
+  }
+
   Future<void> _emptyTrash() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -666,6 +749,8 @@ class _HomePageState extends State<HomePage> {
               });
               if (v == 'theme') showAppThemeDialog(context);
               if (v == 'empty') _emptyTrash();
+              if (v == 'backup') _backup();
+              if (v == 'restore') _restore();
             },
             itemBuilder: (_) => [
               CheckedPopupMenuItem(value: 'grid', checked: _grid, child: const Text('Grid view')),
@@ -676,6 +761,8 @@ class _HomePageState extends State<HomePage> {
               const PopupMenuDivider(),
               if (_view == 'trash')
                 const PopupMenuItem(value: 'empty', child: Text('Empty trash')),
+              const PopupMenuItem(value: 'backup', child: Text('Back up everything...')),
+              const PopupMenuItem(value: 'restore', child: Text('Restore from a backup...')),
               const PopupMenuItem(value: 'theme', child: Text('App theme (light / dark)...')),
             ],
           ),

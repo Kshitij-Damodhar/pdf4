@@ -141,6 +141,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Set<int> _bookmarks = {};
   List<_OutlineItem> _outline = [];
   Timer? _metaTimer;
+  late final PdfTextSearcher _searcher = PdfTextSearcher(_controller);
+  late final List<PdfViewerPagePaintCallback> _paintCallbacks = [
+    _searcher.pageTextMatchPaintCallback,
+  ];
+  final TextEditingController _searchCtl = TextEditingController();
+  bool _searching = false;
   PdfDocument? _doc;
   final ThumbCache _thumbs = ThumbCache();
   final ScrollController _thumbScroll = ScrollController();
@@ -246,6 +252,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _busyText.dispose();
     _thumbScroll.dispose();
     _jumpCtl.dispose();
+    _searchCtl.dispose();
+    _searcher.dispose();
     super.dispose();
   }
 
@@ -1133,6 +1141,87 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
+  // ----- search + add page -----
+
+  void _addPageButton() {
+    if (_isNotebook) {
+      _addNotebookPage();
+    } else if (_doc != null) {
+      _pageMenu('after', _pageNo.value - 1);
+    }
+  }
+
+  void _runSearch(String text) {
+    final t = text.trim();
+    if (t.isEmpty) {
+      _searcher.resetTextSearch();
+    } else {
+      _searcher.startTextSearch(t, goToFirstMatch: true);
+    }
+  }
+
+  Widget _searchBar() {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerHigh,
+      child: ListenableBuilder(
+        listenable: _searcher,
+        builder: (context, _) {
+          final total = _searcher.matches.length;
+          final cur = _searcher.currentIndex;
+          final label = _searchCtl.text.trim().isEmpty
+              ? ''
+              : (_searcher.isSearching && total == 0
+                  ? 'Searching...'
+                  : (total == 0 ? 'No matches' : '${(cur ?? 0) + 1} / $total'));
+          return SizedBox(
+            height: 50,
+            child: Row(
+              children: [
+                const SizedBox(width: 12),
+                const Icon(Icons.search, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _searchCtl,
+                    autofocus: true,
+                    textInputAction: TextInputAction.search,
+                    decoration: const InputDecoration(
+                      hintText: 'Search in this PDF',
+                      border: InputBorder.none,
+                    ),
+                    onChanged: _runSearch,
+                    onSubmitted: _runSearch,
+                  ),
+                ),
+                Text(label, style: TextStyle(color: cs.onSurfaceVariant)),
+                IconButton(
+                  tooltip: 'Previous match',
+                  icon: const Icon(Icons.keyboard_arrow_up),
+                  onPressed: total == 0 ? null : _searcher.goToPrevMatch,
+                ),
+                IconButton(
+                  tooltip: 'Next match',
+                  icon: const Icon(Icons.keyboard_arrow_down),
+                  onPressed: total == 0 ? null : _searcher.goToNextMatch,
+                ),
+                IconButton(
+                  tooltip: 'Close search',
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    _searcher.resetTextSearch();
+                    _searchCtl.clear();
+                    setState(() => _searching = false);
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   // ----- build -----
 
   Widget _topBar(List<PageTheme> themes) {
@@ -1187,6 +1276,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   ),
                 ],
               ),
+            ),
+            IconButton(
+              tooltip: 'Search the text of this PDF',
+              icon: const Icon(Icons.search),
+              onPressed: () => setState(() => _searching = !_searching),
             ),
             ValueListenableBuilder<int>(
               valueListenable: _pageNo,
@@ -1272,6 +1366,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         child: Column(
           children: [
             _topBar(themes),
+            if (_searching) _searchBar(),
             InkToolRow(
               model: _ink,
               onSettingsChanged: _saveSettings,
@@ -1311,11 +1406,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               onPageChanged: _onPageChanged,
                               onViewerReady: _onViewerReady,
                               pageOverlaysBuilder: _overlays,
+                              pagePaintCallbacks: _paintCallbacks,
                             ),
                           ),
                         ),
                        ),
                       ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 16,
+                    bottom: 14,
+                    child: FloatingActionButton.small(
+                      heroTag: null,
+                      tooltip: _isNotebook
+                          ? 'Add a new page at the end'
+                          : 'Add a blank page after this one',
+                      onPressed: _addPageButton,
+                      child: const Icon(Icons.add),
                     ),
                   ),
                   Positioned(
