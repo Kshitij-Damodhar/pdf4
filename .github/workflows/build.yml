@@ -3,6 +3,11 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+    inputs:
+      flutter_version:
+        description: "Flutter version to use (leave empty for the newest stable)"
+        required: false
+        default: ""
 
 jobs:
   build:
@@ -18,6 +23,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: ${{ github.event.inputs.flutter_version }}
+
+      - name: Show the Flutter version used
+        run: flutter --version
 
       - name: Create Android project and add our code
         run: |
@@ -50,7 +59,14 @@ jobs:
         working-directory: app
         run: |
           flutter pub get
-          flutter build apk --release --build-number=$(date +%s)
+          N=$(date +%s)
+          # Downloads sometimes fail for a moment, so try up to 3 times.
+          for i in 1 2 3; do
+            flutter build apk --release --build-number=$N && break
+            if [ $i -eq 3 ]; then exit 1; fi
+            echo "Build attempt $i failed, trying again in 40 seconds..."
+            sleep 40
+          done
 
       - name: Show the signing fingerprint (should be the same every time)
         run: keytool -printcert -jarfile app/build/app/outputs/flutter-apk/app-release.apk | grep "SHA256" || true
