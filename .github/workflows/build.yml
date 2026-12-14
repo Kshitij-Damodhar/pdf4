@@ -39,11 +39,21 @@ jobs:
           }
           GRADLE
 
+      # Every build is signed with the SAME key, so a new APK installs over the
+      # old app and keeps your notebooks, PDFs and writing (no uninstall needed).
+      - name: Use the same signing key every time
+        run: |
+          mkdir -p ~/.android
+          echo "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" | base64 -d > ~/.android/debug.keystore
+
       - name: Build APK
         working-directory: app
         run: |
           flutter pub get
-          flutter build apk --release
+          flutter build apk --release --build-number=$(date +%s)
+
+      - name: Show the signing fingerprint (should be the same every time)
+        run: keytool -printcert -jarfile app/build/app/outputs/flutter-apk/app-release.apk | grep "SHA256" || true
 
       - uses: actions/upload-artifact@v4
         with:
